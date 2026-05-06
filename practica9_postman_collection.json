@@ -1,0 +1,369 @@
+{
+  "info": {
+    "name": "Práctica 9 – Gestión de Pedidos API",
+    "description": "Colección completa para probar todos los endpoints. Incluye pruebas funcionales, de integridad y de seguridad.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",  "value": "http://localhost:8000/api/v1" },
+    { "key": "token",    "value": "" },
+    { "key": "clienteId","value": "" },
+    { "key": "productoId","value": "" },
+    { "key": "pedidoId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "🔐 Auth",
+      "item": [
+        {
+          "name": "Login admin",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "const json = pm.response.json();",
+            "pm.test('Token presente', () => pm.expect(json.access_token).to.be.a('string'));",
+            "pm.collectionVariables.set('token', json.access_token);"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"username\": \"admin\", \"password\": \"Admin1234!\"}" }
+          }
+        },
+        {
+          "name": "Login credenciales incorrectas (401)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Debe retornar 401', () => pm.response.to.have.status(401));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"username\": \"noexiste\", \"password\": \"wrong\"}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        {
+          "name": "SQL Injection en username (debe dar 401)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('SQL Injection bloqueado', () => pm.response.to.have.status(401));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"username\": \"' OR '1'='1\", \"password\": \"x\"}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        {
+          "name": "Mi perfil",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Tiene username', () => pm.expect(pm.response.json().username).to.eql('admin'));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "👤 Clientes",
+      "item": [
+        {
+          "name": "Crear cliente",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Creado con 201', () => pm.response.to.have.status(201));",
+            "const json = pm.response.json();",
+            "pm.test('Tiene ID', () => pm.expect(json.id).to.be.a('number'));",
+            "pm.collectionVariables.set('clienteId', json.id);"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/clientes",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"nombre\": \"María García\", \"email\": \"maria.garcia.nueva@test.com\", \"telefono\": \"5551234567\", \"direccion\": \"Av. Principal 123\"}" }
+          }
+        },
+        {
+          "name": "Listar clientes",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Es array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/clientes?limit=10&solo_activos=true", "query": [{"key":"limit","value":"10"},{"key":"solo_activos","value":"true"}] },
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Obtener cliente por ID",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/clientes/{{clienteId}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Cliente inexistente (404)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('No encontrado 404', () => pm.response.to.have.status(404));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/clientes/99999",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Actualizar cliente",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]}}],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/clientes/{{clienteId}}",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"telefono\": \"5559999999\", \"direccion\": \"Nueva Dirección 456\"}" }
+          }
+        },
+        {
+          "name": "Email inválido (422)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Validación 422', () => pm.response.to.have.status(422));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/clientes",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"nombre\": \"Test\", \"email\": \"no-es-un-email\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "📦 Productos",
+      "item": [
+        {
+          "name": "Crear producto con stock",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Creado 201', () => pm.response.to.have.status(201));",
+            "const json = pm.response.json();",
+            "pm.test('Version 0', () => pm.expect(json.version).to.eql(0));",
+            "pm.collectionVariables.set('productoId', json.id);"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/productos?stock_inicial=100", "query": [{"key":"stock_inicial","value":"100"}] },
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"codigo\": \"TEST-PM-001\", \"nombre\": \"Producto Postman\", \"descripcion\": \"Creado desde Postman\", \"precio\": 299.99}" }
+          }
+        },
+        {
+          "name": "Actualizar producto (bloqueo optimista)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Version incrementada', () => pm.expect(pm.response.json().version).to.eql(1));"
+          ]}}],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/productos/{{productoId}}",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"nombre\": \"Producto Actualizado\", \"precio\": 349.99, \"version\": 0}" }
+          }
+        },
+        {
+          "name": "Conflicto de versión (409)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Conflicto 409', () => pm.response.to.have.status(409));",
+            "pm.test('Mensaje de conflicto', () => pm.expect(pm.response.json().detail).to.include('Conflicto'));"
+          ]}}],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/productos/{{productoId}}",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"nombre\": \"Intento stale\", \"precio\": 10, \"version\": 0}" }
+          }
+        },
+        {
+          "name": "Precio negativo (422)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Validación 422', () => pm.response.to.have.status(422));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/productos",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"codigo\": \"ERR-001\", \"nombre\": \"Error\", \"precio\": -50}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "📊 Inventario",
+      "item": [
+        {
+          "name": "Obtener inventario de producto",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/inventario/{{productoId}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Ajustar stock",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Stock actualizado', () => pm.expect(pm.response.json().cantidad).to.eql(50));"
+          ]}}],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/inventario/{{productoId}}",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"cantidad\": 50, \"cantidad_minima\": 5}" }
+          }
+        },
+        {
+          "name": "Productos bajo stock mínimo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/inventario/bajo-minimo",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "🛒 Pedidos",
+      "item": [
+        {
+          "name": "Crear pedido (transaccional)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Creado 201', () => pm.response.to.have.status(201));",
+            "const json = pm.response.json();",
+            "pm.test('Estado pendiente', () => pm.expect(json.estado).to.eql('pendiente'));",
+            "pm.test('Total > 0', () => pm.expect(parseFloat(json.total)).to.be.above(0));",
+            "pm.collectionVariables.set('pedidoId', json.id);"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/pedidos",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"cliente_id\": {{clienteId}}, \"notas\": \"Pedido desde Postman\", \"items\": [{\"producto_id\": {{productoId}}, \"cantidad\": 2}]}" }
+          }
+        },
+        {
+          "name": "Stock insuficiente (400)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Error de stock 400', () => pm.response.to.have.status(400));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/pedidos",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"cliente_id\": {{clienteId}}, \"items\": [{\"producto_id\": {{productoId}}, \"cantidad\": 99999}]}" }
+          }
+        },
+        {
+          "name": "Obtener pedido con detalles",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pedidos/{{pedidoId}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Cambiar estado a confirmado",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Estado confirmado', () => pm.expect(pm.response.json().estado).to.eql('confirmado'));"
+          ]}}],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/pedidos/{{pedidoId}}/estado",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"estado\": \"confirmado\"}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "💳 Pagos",
+      "item": [
+        {
+          "name": "Registrar pago",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Creado 201', () => pm.response.to.have.status(201));",
+            "pm.test('Estado completado', () => pm.expect(pm.response.json().estado).to.eql('completado'));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/pagos",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"pedido_id\": 1, \"monto\": 23599.98, \"metodo_pago\": \"tarjeta\", \"referencia\": \"TXN-TEST-001\"}" }
+          }
+        },
+        {
+          "name": "Pagos de pedido",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pagos/pedido/1",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "🏥 Sistema",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('BD conectada', () => pm.expect(pm.response.json().base_datos).to.eql('conectada'));"
+          ]}}],
+          "request": { "method": "GET", "url": "http://localhost:8000/health" }
+        }
+      ]
+    }
+  ]
+}
